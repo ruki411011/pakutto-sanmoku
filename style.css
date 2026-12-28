@@ -1,0 +1,28 @@
+:root { --ink: #33261d; --paper: #fdf6e9; --wood: #e3b778; --cat: #f2813c; --bear: #3f7fc4; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--paper); color: var(--ink); font-family: "Hiragino Maru Gothic ProN", "BIZ UDPGothic", "Meiryo", sans-serif; }
+main { max-width: 440px; margin: 0 auto; padding: 16px; text-align: center; }
+h1 { margin: 12px 0 0; font-size: 2.2rem; }
+h2 { margin: 0 0 8px; font-size: 1rem; }
+.lead { margin: 4px 0 16px; }
+.card { background: #fff; border-radius: 16px; padding: 14px; margin-bottom: 12px; box-shadow: 0 3px 0 #e8d9bd; }
+.row { display: flex; gap: 8px; justify-content: center; margin-top: 8px; }
+.check { display: block; font-size: .9rem; }
+button { font: inherit; font-weight: bold; cursor: pointer; border: 0; border-radius: 999px; padding: 10px 22px; background: var(--ink); color: #fff; }
+button.sub { background: #fff; color: var(--ink); box-shadow: inset 0 0 0 2px var(--ink); }
+input#code { font: inherit; width: 9em; text-align: center; border: 2px solid var(--ink); border-radius: 999px; }
+#error { color: #b3261e; min-height: 1.2em; margin: 4px 0; }
+details { text-align: left; font-size: .9rem; line-height: 1.7; }
+#status { font-size: 1.15rem; font-weight: bold; min-height: 3.2em; display: flex; align-items: center; justify-content: center; white-space: pre-line; }
+#board { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 10px; background: var(--wood); border-radius: 20px; }
+#board button { aspect-ratio: 1; padding: 0; border-radius: 14px; background: #f7e3bf; display: grid; place-items: center; }
+#board button.can { background: #fff7c2; box-shadow: inset 0 0 0 4px #e0a800; }
+#board button.win { background: #ffd1d1; }
+#board button.selected { box-shadow: inset 0 0 0 4px var(--ink); }
+.hand { display: flex; justify-content: center; align-items: flex-end; gap: 4px; margin: 10px 0; min-height: 76px; }
+.hand button { background: none; padding: 2px; width: 72px; height: 76px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; color: var(--ink); font-size: .75rem; }
+.hand button.selected { background: #ffe58a; }
+.hand button:disabled { cursor: default; }
+.hand button.empty { opacity: .2; }
+#board svg { display: block; }

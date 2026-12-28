@@ -1,0 +1,13 @@
+{
+  "name": "ぱくっと三目",
+  "short_name": "ぱくっと三目",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "background_color": "#fdf6e9",
+  "theme_color": "#fdf6e9",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
