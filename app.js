@@ -1,4 +1,5 @@
 import { createGame, applyMove, legalMoves, topPiece } from './rules.js';
+import { hostRoom, joinRoom } from './net.js';
 
 const $ = (selector) => document.querySelector(selector);
 const NAMES = ['ねこ', 'くま'];
@@ -12,7 +13,7 @@ let me = 0; // コンピューター・オンラインで自分が使う側
 let level = 'normal';
 let first = 0;
 let worker = null;
-let online = null; // { code, token, ready, opponent, seen, timer }
+let online = null; // { code, ready, opponent, link }
 
 function face(player, size, scale) {
   const ears = player === 0
@@ -111,13 +112,13 @@ function tapCell(i) {
 async function commit(move, next) {
   selected = null;
   if (mode === 'online') {
-    // 盤はサーバーから届く内容で更新する
+    // 盤は、審判の役の端末から届く内容で更新する
     try {
-      await api(`${online.code}/move`, { token: online.token, move });
+      online.link.send({ type: 'move', move });
     } catch (error) {
       alert(error.message);
     }
-    return poll();
+    return render();
   }
   state = next;
   render();
@@ -156,69 +157,52 @@ function newGame() {
 function leave() {
   worker?.terminate();
   worker = null;
-  clearTimeout(online?.timer);
+  online?.link.close();
   online = null;
   mode = null;
   sessionStorage.removeItem('room');
   show('menu');
 }
 
-async function api(path, body) {
-  const res = await fetch(`api/rooms${path ? '/' + path : ''}`, { method: 'POST', body: JSON.stringify(body ?? {}) })
-    .catch(() => { throw new Error('つながりません。起動した画面が開いているか確認してください'); });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error);
-  return data;
-}
-
-function enterRoom({ code, token, player }) {
+// saved があれば、読み込み直す前の部屋に戻る
+function enterRoom({ role, code, token, room }) {
+  if (typeof Peer === 'undefined') return fail('通信の部品を読み込めませんでした。電波を確認してください');
   mode = 'online';
-  me = player;
-  state = createGame();
-  sessionStorage.setItem('room', JSON.stringify({ code, token, player }));
-  online = { code, token, ready: false, opponent: true, seen: '', timer: null };
-  show('game');
-  render();
-  poll();
-}
+  me = role === 'host' ? 0 : 1;
+  state = room?.state ?? createGame();
+  const current = { code: code ?? '', ready: false, opponent: true, link: null };
+  online = current;
 
-// 1.5秒ごとに、サーバーの今の状態を取りに行く
-async function poll() {
-  const room = online;
-  if (!room) return;
-  clearTimeout(room.timer);
-  try {
-    const res = await fetch(`api/rooms/${room.code}/state?token=${room.token}`);
-    const text = await res.text();
-    if (online !== room) return;
-    if (res.status === 403 || res.status === 404) {
-      leave();
-      $('#error').textContent = '部屋が閉じられました';
-      return;
-    }
-    // 変わったときだけ描き直す（タップの途中で画面が入れ替わらないように）
-    if (res.ok && text !== room.seen) {
-      room.seen = text;
-      const view = JSON.parse(text);
+  const callbacks = {
+    onSave: (data) => online === current && sessionStorage.setItem('room', JSON.stringify(data)),
+    onUpdate: (view) => {
+      if (online !== current) return;
+      current.code = view.code;
+      current.ready = view.ready;
+      current.opponent = view.opponent;
       state = view.state;
-      room.ready = view.ready;
-      room.opponent = view.online[1 - me];
-      render();
-    }
-  } catch {
-    // 一時的に切れただけなら、次の回でつながる
+      // 変わったときだけ描き直す（タップの途中で画面が入れ替わらないように）
+      const key = JSON.stringify(view);
+      if (key !== current.seen) {
+        current.seen = key;
+        render();
+      }
+    },
+    onFail: (message) => online === current && fail(message),
+  };
+
+  show('game');
+  if (role === 'host') {
+    current.link = hostRoom({ ...callbacks, saved: room ? { code, room } : null });
+  } else {
+    current.link = joinRoom({ ...callbacks, code, token });
   }
-  if (online !== room) return;
-  clearTimeout(room.timer);
-  room.timer = setTimeout(poll, 1500);
+  render();
 }
 
-async function openRoom(path) {
-  try {
-    enterRoom(await api(path));
-  } catch (error) {
-    $('#error').textContent = error.message;
-  }
+function fail(message) {
+  leave();
+  $('#error').textContent = message;
 }
 
 document.querySelectorAll('[data-start]').forEach((button) => {
@@ -231,36 +215,32 @@ document.querySelectorAll('[data-start]').forEach((button) => {
     newGame();
   };
 });
-$('#create').onclick = () => openRoom('');
+$('#create').onclick = () => enterRoom({ role: 'host' });
 $('#join').onsubmit = (event) => {
   event.preventDefault();
   const code = $('#code').value.trim();
-  if (/^\d{4}$/.test(code)) openRoom(`${code}/join`);
-  else $('#error').textContent = '合言葉は4けたの数字です';
+  if (/^\d{6}$/.test(code)) enterRoom({ role: 'guest', code, token: crypto.randomUUID() });
+  else $('#error').textContent = '合言葉は6けたの数字です';
 };
-$('#again').onclick = async () => {
+$('#again').onclick = () => {
   if (mode === 'online') {
     // 相手が先に押していたら、すでに次の勝負が始まっている
-    await api(`${online.code}/rematch`, { token: online.token }).catch(() => {});
-    return poll();
+    try {
+      online.link.send({ type: 'rematch' });
+    } catch {}
+    return;
   }
   if (mode === 'local') first = 1 - first;
   newGame();
 };
 $('#back').onclick = leave;
+// 画面を閉じるときは合言葉を手放す（読み込み直しで、すぐ同じ部屋を開けるように）
+addEventListener('pagehide', () => online?.link.close());
+addEventListener('pageshow', (event) => event.persisted && online && location.reload());
 
 // 読み込み直しても、同じ部屋に戻る
 const saved = sessionStorage.getItem('room');
 if (saved) enterRoom(JSON.parse(saved));
-
-// オンライン対戦は、中継役（このPC）から開いたときだけ使える
-fetch('api/ping')
-  .then((res) => res.ok)
-  .catch(() => false)
-  .then((ok) => {
-    $('#online').hidden = !ok;
-    $('#online-note').hidden = ok;
-  });
 
 // 一度開けば、電波がなくても遊べるようにする
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
